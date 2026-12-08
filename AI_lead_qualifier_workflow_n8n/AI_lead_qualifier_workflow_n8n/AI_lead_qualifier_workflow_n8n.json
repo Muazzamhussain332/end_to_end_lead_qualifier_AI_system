@@ -1,0 +1,366 @@
+{
+  "name": "Opperate — AI Inbound Lead Qualifier & Auto-Responder",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "c4fe2058-78a5-475f-8f4d-961a591a3dac",
+        "formTitle": "Company",
+        "formDescription": "Tell us what you need and we'll get back to you shortly.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Name",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Email",
+              "fieldType": "email",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Company"
+            },
+            {
+              "fieldLabel": "Budget"
+            },
+            {
+              "fieldLabel": "Message",
+              "fieldType": "textarea",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.1,
+      "position": [
+        48,
+        128
+      ],
+      "id": "65b534ab-26b4-417d-be57-2029c5117964",
+      "name": "Lead Intake Form",
+      "webhookId": "c4fe2058-78a5-475f-8f4d-961a591a3dac"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are an SDR (sales development) assistant for a company, a B2B AI-automation company.\nA new inbound lead just submitted the website contact form. Qualify the lead and draft a reply.\n\nLead details:\n- Name: {{ $json.Name }}\n- Email: {{ $json.Email }}\n- Company: {{ $json.Company }}\n- Budget (if given): {{ $json.Budget }}\n- Message: {{ $json.Message }}\n\nScoring rules:\n- icp_fit_score is an integer 1-10. Higher = real company + clear business need + budget signal + decision intent. Obvious spam, bots, or people asking for free help = low.\n- intent is one of: demo_request, pricing, support, partnership, spam, other.\n- urgency is one of: low, medium, high.\n- category is a short free-text label for the request type.\n\nWrite email_subject and email_body:\n- Personalized to their actual message, concise (under 140 words), ready to send as-is (no placeholders or brackets).\n- If icp_fit_score >= 7: be warm, confirm you can help, and propose a 15-minute call with two specific time options.\n- If icp_fit_score < 7: be polite, give one genuinely helpful pointer, and set light expectations.\n\nreasoning: one sentence explaining why you gave this score.",
+        "hasOutputParser": true
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.5,
+      "position": [
+        272,
+        128
+      ],
+      "id": "aa86113b-81ba-4281-aa60-3cfe06bdeb41",
+      "name": "AI Qualify Lead"
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"intent\": { \"type\": \"string\" },\n    \"icp_fit_score\": { \"type\": \"number\" },\n    \"category\": { \"type\": \"string\" },\n    \"urgency\": { \"type\": \"string\" },\n    \"reasoning\": { \"type\": \"string\" },\n    \"email_subject\": { \"type\": \"string\" },\n    \"email_body\": { \"type\": \"string\" }\n  },\n  \"required\": [\"intent\", \"icp_fit_score\", \"urgency\", \"reasoning\", \"email_subject\", \"email_body\"]\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.2,
+      "position": [
+        408,
+        360
+      ],
+      "id": "6a81e332-0f2d-422d-9d69-467c41c714ec",
+      "name": "Structured Output Parser"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "s1",
+              "name": "lead_name",
+              "value": "={{ $('Lead Intake Form').item.json.Name }}",
+              "type": "string"
+            },
+            {
+              "id": "s2",
+              "name": "lead_email",
+              "value": "={{ $('Lead Intake Form').item.json.Email }}",
+              "type": "string"
+            },
+            {
+              "id": "s3",
+              "name": "lead_company",
+              "value": "={{ $('Lead Intake Form').item.json.Company }}",
+              "type": "string"
+            },
+            {
+              "id": "s4",
+              "name": "score",
+              "value": "={{ $json.output.icp_fit_score }}",
+              "type": "number"
+            },
+            {
+              "id": "s5",
+              "name": "intent",
+              "value": "={{ $json.output.intent }}",
+              "type": "string"
+            },
+            {
+              "id": "s6",
+              "name": "urgency",
+              "value": "={{ $json.output.urgency }}",
+              "type": "string"
+            },
+            {
+              "id": "s7",
+              "name": "reasoning",
+              "value": "={{ $json.output.reasoning }}",
+              "type": "string"
+            },
+            {
+              "id": "s8",
+              "name": "email_subject",
+              "value": "={{ $json.output.email_subject }}",
+              "type": "string"
+            },
+            {
+              "id": "s9",
+              "name": "email_body",
+              "value": "={{ $json.output.email_body }}",
+              "type": "string"
+            },
+            {
+              "id": "s10",
+              "name": "status",
+              "value": "={{ $json.output.icp_fit_score >= 7 ? 'Hot' : 'Nurture' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        624,
+        128
+      ],
+      "id": "8030cd6e-933a-4d1c-85ee-a9038abd3130",
+      "name": "Normalize"
+    },
+    {
+      "parameters": {
+        "fromEmail": "moazzam.hussain156@gmail.com",
+        "toEmail": "={{ $json.lead_email }}",
+        "subject": "={{ $json.email_subject }}",
+        "emailFormat": "text",
+        "text": "={{ $json.email_body }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        848,
+        128
+      ],
+      "id": "ed00acc3-1f27-4701-8310-187e50beea4d",
+      "name": "Send Auto-Reply",
+      "webhookId": "a95d3531-ddad-480f-8d5b-f039f075b2fd",
+      "credentials": {
+        "smtp": {
+          "id": "OKs0KSBpOrFseiha",
+          "name": "SMTP account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $('Normalize').item.json.score }}",
+              "rightValue": 7,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1072,
+        128
+      ],
+      "id": "52770c2c-106f-46db-8edd-39bfd5a26833",
+      "name": "Hot lead?"
+    },
+    {
+      "parameters": {
+        "content": "## AI Inbound Lead Qualifier\n\nfrom grok (scores + drafts reply) → auto-email the lead → if score ≥ 7, ping sales email to sales department and also auto reply email to the client.\n\n",
+        "height": 220,
+        "width": 484,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        448,
+        -176
+      ],
+      "id": "2c70f5d9-4875-48a1-acb5-65441a1cab0d",
+      "name": "About"
+    },
+    {
+      "parameters": {
+        "model": "openai/gpt-oss-120b",
+        "options": {
+          "maxTokensToSample": 2048
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        280,
+        360
+      ],
+      "id": "cdf2f981-42ea-45bd-bce5-424fe6402192",
+      "name": "Groq Chat Model",
+      "credentials": {
+        "groqApi": {
+          "id": "rXDnaqPZw1vA9TsP",
+          "name": "Groq account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fromEmail": "moazzam.hussain156@gmail.com",
+        "toEmail": "harisonetel@gmail.com",
+        "subject": "==🔥 Hot lead ({{ $('Normalize').item.json.score }}/10): {{ $('Normalize').item.json.lead_name }} @ {{ $('Normalize').item.json.lead_company }}",
+        "emailFormat": "text",
+        "text": "==New hot lead:\n\nName: {{ $('Normalize').item.json.lead_name }}\nCompany: {{ $('Normalize').item.json.lead_company }}\nEmail: {{ $('Normalize').item.json.lead_email }}\nScore: {{ $('Normalize').item.json.score }}/10\nIntent: {{ $('Normalize').item.json.intent }} | Urgency: {{ $('Normalize').item.json.urgency }}\nWhy: {{ $('Normalize').item.json.reasoning }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1296,
+        128
+      ],
+      "id": "c7dfc2fa-08ac-422b-9335-5f558c018145",
+      "name": "Send an Email",
+      "webhookId": "c758496b-451c-4416-9e79-1ce194de07e2",
+      "credentials": {
+        "smtp": {
+          "id": "OKs0KSBpOrFseiha",
+          "name": "SMTP account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Lead Intake Form": {
+      "main": [
+        [
+          {
+            "node": "AI Qualify Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI Qualify Lead",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Qualify Lead": {
+      "main": [
+        [
+          {
+            "node": "Normalize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize": {
+      "main": [
+        [
+          {
+            "node": "Send Auto-Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Auto-Reply": {
+      "main": [
+        [
+          {
+            "node": "Hot lead?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hot lead?": {
+      "main": [
+        [
+          {
+            "node": "Send an Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Qualify Lead",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "d094b189-dbd1-42e6-a216-4306570eb0a5",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "e6f95c348a877b6c7638952a04127efbb66926329a2abb4e18bfac321e7904c9"
+  },
+  "nodeGroups": [],
+  "id": "GgOBVGkGySaQRJgk",
+  "tags": []
+}
